@@ -74,11 +74,11 @@ class _HomeScreenState extends State<HomeScreen>
         _bestScore = bestScore;
         _totalGames = totalGames;
         _settings = settings;
-        _selectedMode =
-            (settings.gameMode == 'challenge' ||
-                settings.gameMode == 'random15')
-            ? 'random15'
-            : 'nameOrder';
+        _selectedMode = switch (settings.gameMode) {
+          'challenge' || 'random15' => 'random15',
+          'bombSurvival' => 'bombSurvival',
+          _ => 'nameOrder',
+        };
         _isLoading = false;
       });
     }
@@ -710,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             const SizedBox(height: 18),
 
-            // Two Mode Option Tabs
+            // Three Mode Option Tabs
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
@@ -719,132 +719,28 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               child: Row(
                 children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => _selectGameMode('nameOrder'),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _selectedMode == 'nameOrder'
-                              ? Colors.white
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: _selectedMode == 'nameOrder'
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withAlpha(40),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.format_list_numbered_rounded,
-                                  size: 16,
-                                  color: _selectedMode == 'nameOrder'
-                                      ? ArcadeColors.primaryGradientStart
-                                      : Colors.white70,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Name Order',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _selectedMode == 'nameOrder'
-                                        ? ArcadeColors.primaryGradientStart
-                                        : Colors.white70,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Name Letters • 3 Lives',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                color: _selectedMode == 'nameOrder'
-                                    ? const Color(0xFF64748B)
-                                    : Colors.white60,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  _buildModeTab(
+                    mode: 'nameOrder',
+                    title: 'Name Order',
+                    subtitle: 'Name • Lives',
+                    icon: Icons.format_list_numbered_rounded,
+                    activeColor: ArcadeColors.primaryGradientStart,
                   ),
                   const SizedBox(width: 4),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => _selectGameMode('random15'),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _selectedMode == 'random15'
-                              ? Colors.white
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: _selectedMode == 'random15'
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withAlpha(40),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.gps_fixed_rounded,
-                                  size: 16,
-                                  color: _selectedMode == 'random15'
-                                      ? ArcadeColors.accentPurple
-                                      : Colors.white70,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '15 Shots',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _selectedMode == 'random15'
-                                        ? ArcadeColors.accentPurple
-                                        : Colors.white70,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Free Target • 15 Ammo',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                color: _selectedMode == 'random15'
-                                    ? const Color(0xFF64748B)
-                                    : Colors.white60,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  _buildModeTab(
+                    mode: 'random15',
+                    title: '15 Shots',
+                    subtitle: '15 Ammo',
+                    icon: Icons.gps_fixed_rounded,
+                    activeColor: ArcadeColors.accentPurple,
+                  ),
+                  const SizedBox(width: 4),
+                  _buildModeTab(
+                    mode: 'bombSurvival',
+                    title: 'Survival',
+                    subtitle: 'Bombs & Bonus',
+                    icon: Icons.local_fire_department_rounded,
+                    activeColor: ArcadeColors.accentAmber,
                   ),
                 ],
               ),
@@ -878,6 +774,75 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeTab({
+    required String mode,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color activeColor,
+  }) {
+    final isSelected = _selectedMode == mode;
+    return Expanded(
+      child: GestureDetector(
+        key: Key('mode_tab_$mode'),
+        onTap: () => _selectGameMode(mode),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(40),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: isSelected ? activeColor : Colors.white70,
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? activeColor : Colors.white70,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 1),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  style: GoogleFonts.poppins(
+                    fontSize: 9.5,
+                    color: isSelected
+                        ? const Color(0xFF64748B)
+                        : Colors.white60,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

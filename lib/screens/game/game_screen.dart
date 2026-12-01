@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -60,10 +62,12 @@ class _GameScreenState extends State<GameScreen>
   // Full-screen celebration background trigger
   bool _modeInitialized = false;
   bool _pausedForAppLifecycle = false;
+  String? _roundBannerText;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (!_modeInitialized) {
       _modeInitialized = true;
       final routeMode = ModalRoute.of(context)?.settings.arguments as String?;
@@ -72,7 +76,10 @@ class _GameScreenState extends State<GameScreen>
       _gameMode = mode;
       if (_game != null) {
         _game!.gameMode = mode;
+        _game!.isDark = isDark;
       }
+    } else if (_game != null) {
+      _game!.isDark = isDark;
     }
   }
 
@@ -168,7 +175,19 @@ class _GameScreenState extends State<GameScreen>
       },
       onVictory: _handleVictory,
       onRoundChanged: (round) {
-        if (mounted) setState(() => _roundReached = round);
+        if (mounted) {
+          setState(() {
+            _roundReached = round;
+            _roundBannerText = null;
+          });
+        }
+      },
+      onRoundTransition: (nextRound, bonusPoints) {
+        if (mounted) {
+          setState(() {
+            _roundBannerText = 'ROUND $nextRound!  +$bonusPoints BONUS';
+          });
+        }
       },
       onGameOver: _handleGameOver,
       onShotFired: _triggerRecoil,
@@ -361,6 +380,7 @@ class _GameScreenState extends State<GameScreen>
                             child: OutlinedButton(
                               onPressed: () {
                                 Navigator.pop(sheetContext);
+                                setState(() => _roundBannerText = null);
                                 _game?.restartGame();
                               },
                               style: OutlinedButton.styleFrom(
@@ -699,23 +719,92 @@ class _GameScreenState extends State<GameScreen>
               ),
               const SizedBox(height: 6),
               Text(
-                'Out of lives! Hit only your name letters in order.',
+                _gameMode == 'bombSurvival'
+                    ? 'Out of lives in Round $roundReached! Avoid Red Bombs and shoot Gold Bonuses.'
+                    : 'Out of lives! Hit only your name letters in order.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
                   fontSize: 13,
                   color: isDark ? Colors.white70 : const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: 18),
-              Text(
-                'Score: $finalScore',
-                style: GoogleFonts.poppins(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: ArcadeColors.accentAmber,
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF131B2E)
+                      : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    Column(
+                      children: [
+                        Text(
+                          'Score',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        ),
+                        Text(
+                          '$finalScore',
+                          style: GoogleFonts.poppins(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: ArcadeColors.accentAmber,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      children: [
+                        Text(
+                          'Round',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        ),
+                        Text(
+                          'R$roundReached',
+                          style: GoogleFonts.poppins(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: ArcadeColors.accentPurple,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      children: [
+                        Text(
+                          'Accuracy',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        ),
+                        Text(
+                          '${accuracy.toStringAsFixed(0)}%',
+                          style: GoogleFonts.poppins(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: ArcadeColors.accentCyan,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               Row(
                 children: [
                   Expanded(
@@ -744,6 +833,7 @@ class _GameScreenState extends State<GameScreen>
                     child: ElevatedButton(
                       onPressed: () {
                         Navigator.pop(dialogCtx);
+                        setState(() => _roundBannerText = null);
                         _game?.restartGame();
                       },
                       style: ElevatedButton.styleFrom(
@@ -912,10 +1002,14 @@ class _GameScreenState extends State<GameScreen>
                 ],
               ),
 
-              // Mode Status: Lives (Hearts) in Name Order, or Ammo in 15 Shots mode
-              if (_gameMode == 'nameOrder' || _gameMode == 'challenge')
+              // Mode Status: Lives (Hearts) in Name Order / Survival, or Ammo in 15 Shots mode
+              if (_gameMode == 'nameOrder' ||
+                  _gameMode == 'challenge' ||
+                  _gameMode == 'bombSurvival')
                 Row(
-                  children: List.generate(_startingLives, (index) {
+                  children: List.generate(math.max(_startingLives, _lives), (
+                    index,
+                  ) {
                     final active = index < _lives;
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -926,7 +1020,7 @@ class _GameScreenState extends State<GameScreen>
                         color: active
                             ? ArcadeColors.accentRose
                             : (isDark ? Colors.white24 : Colors.black26),
-                        size: 20,
+                        size: 18,
                       ),
                     );
                   }),
@@ -978,8 +1072,10 @@ class _GameScreenState extends State<GameScreen>
           ),
           const SizedBox(height: 6),
 
-          // Name Letters Target Progress Bar (only in Name Order mode)
-          if (_gameMode == 'nameOrder' || _gameMode == 'challenge')
+          // Name Letters Target Progress Bar
+          if (_gameMode == 'nameOrder' ||
+              _gameMode == 'challenge' ||
+              _gameMode == 'bombSurvival')
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -1002,7 +1098,9 @@ class _GameScreenState extends State<GameScreen>
                                 1
                       : index < _currentIndex;
                   final isCurrent =
-                      _gameMode == 'nameOrder' && index == _currentIndex;
+                      (_gameMode == 'nameOrder' ||
+                          _gameMode == 'bombSurvival') &&
+                      index == _currentIndex;
 
                   Color itemBorderColor;
                   Color bgColor;
@@ -1106,6 +1204,62 @@ class _GameScreenState extends State<GameScreen>
                 ],
               ),
             ),
+
+          if (_gameMode == 'bombSurvival') ...[
+            const SizedBox(height: 6),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                _buildLegendChip(
+                  icon: Icons.star_rounded,
+                  label: '+25',
+                  color: ArcadeColors.accentAmber,
+                ),
+                _buildLegendChip(
+                  icon: Icons.shield_rounded,
+                  label: '+1 LIFE',
+                  color: ArcadeColors.accentEmerald,
+                ),
+                _buildLegendChip(
+                  icon: Icons.dangerous_rounded,
+                  label: 'BOMB -1 LIFE',
+                  color: ArcadeColors.neonRed,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withAlpha(26),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withAlpha(140)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: GoogleFonts.poppins(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
         ],
       ),
     );
@@ -1158,6 +1312,41 @@ class _GameScreenState extends State<GameScreen>
 
             // Top HUD (Theme-aware)
             Positioned(top: 0, left: 0, right: 0, child: _buildTopHUD(isDark)),
+
+            // Endless Round Transition Banner
+            if (_roundBannerText != null)
+              Positioned(
+                top: 150,
+                left: 24,
+                right: 24,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A).withAlpha(230),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: ArcadeColors.accentCyan,
+                          width: 1.8,
+                        ),
+                      ),
+                      child: Text(
+                        _roundBannerText!,
+                        style: GoogleFonts.poppins(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                          color: ArcadeColors.accentCyan,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
 
             // Bottom AKM Gun
             _buildGunWeapon(),

@@ -55,5 +55,14 @@ void main() {
         expect(hardCap, 420.0);
       },
     );
+
+    test('caps bonus lives and scales bomb count per round', () {
+      expect(DifficultyScaler.maxLivesCap('easy'), 7);
+      expect(DifficultyScaler.maxLivesCap('normal'), 5);
+      expect(DifficultyScaler.maxLivesCap('hard'), 4);
+      expect(DifficultyScaler.maxBombsForRound(1), 1);
+      expect(DifficultyScaler.maxBombsForRound(2), 2);
+      expect(DifficultyScaler.maxBombsForRound(5), 3);
+    });
   });
 }

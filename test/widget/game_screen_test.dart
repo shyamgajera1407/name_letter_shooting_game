@@ -75,4 +75,27 @@ void main() {
       expect(find.text('TARGET: '), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'GameScreen renders Bomb & Bonus Survival HUD legend and hearts',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ArcadeTheme.darkTheme,
+          home: const GameScreen(initialMode: 'bombSurvival'),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(3));
+      expect(find.text('+25'), findsOneWidget);
+      expect(find.text('+1 LIFE'), findsOneWidget);
+      expect(find.text('BOMB -1 LIFE'), findsOneWidget);
+    },
+  );
 }

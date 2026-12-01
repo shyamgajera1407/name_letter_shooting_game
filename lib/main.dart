@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import 'app/app.dart';
 import 'data/repositories/player_repository.dart';
 import 'data/storage/hive_registrar.dart';

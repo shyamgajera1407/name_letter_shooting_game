@@ -48,5 +48,54 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'Bomb Survival handles required letters, gold bonuses, and red bombs',
+      () {
+        expect(
+          GameRules.isCorrectTarget(
+            isRequired: true,
+            character: 'A',
+            mode: GameMode.bombSurvival,
+            nextLetter: 'A',
+            remainingLetters: const ['A', 'B'],
+          ),
+          isTrue,
+        );
+        expect(
+          GameRules.isCorrectTarget(
+            isRequired: true,
+            character: '★',
+            mode: GameMode.bombSurvival,
+            nextLetter: 'A',
+            remainingLetters: const ['A', 'B'],
+            kind: TargetKind.goldStar,
+          ),
+          isTrue,
+        );
+        expect(
+          GameRules.isCorrectTarget(
+            isRequired: true,
+            character: '+',
+            mode: GameMode.bombSurvival,
+            nextLetter: 'A',
+            remainingLetters: const ['A', 'B'],
+            kind: TargetKind.goldShield,
+          ),
+          isTrue,
+        );
+        expect(
+          GameRules.isCorrectTarget(
+            isRequired: false,
+            character: '!',
+            mode: GameMode.bombSurvival,
+            nextLetter: 'A',
+            remainingLetters: const ['A', 'B'],
+            kind: TargetKind.redBomb,
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 }

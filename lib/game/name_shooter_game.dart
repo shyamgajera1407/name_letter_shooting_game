@@ -20,7 +20,7 @@ import 'game_state.dart';
 import 'systems/difficulty_scaler.dart';
 
 /// Flame gameplay: randomized A–Z targets, direct tap-to-shoot arcade mechanics,
-/// and distinct Game Modes ('nameOrder' and 'random15').
+/// and distinct Game Modes ('nameOrder', 'random15', and 'bombSurvival').
 class NameShooterGame extends FlameGame with TapCallbacks {
   String playerName;
   String gameMode;
@@ -34,6 +34,7 @@ class NameShooterGame extends FlameGame with TapCallbacks {
   onProgressChanged;
   final void Function(String currentTargetLetter)? onCurrentTargetChanged;
   final void Function(int round)? onRoundChanged;
+  final void Function(int nextRound, int bonusPoints)? onRoundTransition;
   final void Function(int score, double accuracy, int correct, int wrong)?
   onVictory;
   final void Function(
@@ -80,6 +81,7 @@ class NameShooterGame extends FlameGame with TapCallbacks {
     this.onProgressChanged,
     this.onCurrentTargetChanged,
     this.onRoundChanged,
+    this.onRoundTransition,
     this.onVictory,
     this.onGameOver,
     this.onShotFired,
@@ -88,6 +90,7 @@ class NameShooterGame extends FlameGame with TapCallbacks {
   }
 
   bool get isRandom15 => gameMode == 'random15';
+  bool get isBombSurvival => gameMode == 'bombSurvival';
 
   @override
   Color backgroundColor() => Colors.transparent;
@@ -117,6 +120,15 @@ class NameShooterGame extends FlameGame with TapCallbacks {
       while (_activeTargets.length < 6) {
         _spawnRandomDecoyTarget();
       }
+    } else if (isBombSurvival) {
+      _spawnRequiredTarget();
+      _spawnRedBomb();
+      if (_random.nextDouble() < 0.6) {
+        _spawnGoldBonus();
+      }
+      while (_activeTargets.length < 5) {
+        _spawnDecoyTarget();
+      }
     } else {
       _spawnRequiredTarget();
       while (_activeTargets.length < 5) {
@@ -138,10 +150,12 @@ class NameShooterGame extends FlameGame with TapCallbacks {
     _cooldownRemaining = max(0, _cooldownRemaining - dt);
     _spawnTimer += dt;
 
-    final targetLimit = isRandom15 ? 6 : 5;
+    final targetLimit = isBombSurvival ? 7 : (isRandom15 ? 6 : 5);
     if (_spawnTimer >= _nextSpawnDelay && _activeTargets.length < targetLimit) {
       _spawnTimer = 0;
-      _nextSpawnDelay = 1.0 + _random.nextDouble() * 0.6;
+      _nextSpawnDelay = isBombSurvival
+          ? (0.85 + _random.nextDouble() * 0.55)
+          : (1.0 + _random.nextDouble() * 0.6);
       if (isRandom15) {
         final hasTarget = _activeTargets.any(
           (t) => !t.isDestroyed && t.character == currentRandomTargetLetter,
@@ -150,6 +164,30 @@ class NameShooterGame extends FlameGame with TapCallbacks {
           _createTarget(currentRandomTargetLetter, true);
         } else {
           _spawnRandomDecoyTarget();
+        }
+      } else if (isBombSurvival) {
+        final hasRequired = _activeTargets.any(_isCurrentlyValidTarget);
+        final activeBombs = _activeTargets
+            .where((t) => !t.isDestroyed && t.kind == TargetKind.redBomb)
+            .length;
+        final activeBonuses = _activeTargets
+            .where(
+              (t) =>
+                  !t.isDestroyed &&
+                  (t.kind == TargetKind.goldStar ||
+                      t.kind == TargetKind.goldShield),
+            )
+            .length;
+
+        if (!hasRequired) {
+          _spawnRequiredTarget();
+        } else if (activeBombs < DifficultyScaler.maxBombsForRound(round) &&
+            _random.nextDouble() < 0.45) {
+          _spawnRedBomb();
+        } else if (activeBonuses == 0 && _random.nextDouble() < 0.32) {
+          _spawnGoldBonus();
+        } else {
+          _spawnDecoyTarget();
         }
       } else {
         final hasRequired = _activeTargets.any(_isCurrentlyValidTarget);
@@ -164,6 +202,7 @@ class NameShooterGame extends FlameGame with TapCallbacks {
 
   bool _isCurrentlyValidTarget(LetterTarget target) {
     if (target.isDestroyed) return false;
+    if (target.kind != TargetKind.letter) return false;
     if (isRandom15) {
       return target.character == currentRandomTargetLetter;
     }
@@ -174,9 +213,10 @@ class NameShooterGame extends FlameGame with TapCallbacks {
     return GameRules.isCorrectTarget(
       isRequired: target.isTarget,
       character: target.character,
-      mode: GameMode.nameOrder,
+      mode: isBombSurvival ? GameMode.bombSurvival : GameMode.nameOrder,
       nextLetter: nextLetter,
       remainingLetters: _remainingLetters,
+      kind: target.kind,
     );
   }
 
@@ -216,7 +256,33 @@ class NameShooterGame extends FlameGame with TapCallbacks {
     _createTarget(character, false);
   }
 
-  void _createTarget(String character, bool isRequired) {
+  void _spawnGoldBonus() {
+    final maxLives = DifficultyScaler.maxLivesCap(difficulty);
+    final spawnShield = lives < maxLives && _random.nextDouble() < 0.42;
+    final kind = spawnShield ? TargetKind.goldShield : TargetKind.goldStar;
+    _createTarget(
+      spawnShield ? '+' : '★',
+      true,
+      kind: kind,
+      maxLifetime: 5.0 + _random.nextDouble() * 1.5,
+    );
+  }
+
+  void _spawnRedBomb() {
+    _createTarget(
+      '!',
+      false,
+      kind: TargetKind.redBomb,
+      maxLifetime: 5.5 + _random.nextDouble() * 2.0,
+    );
+  }
+
+  void _createTarget(
+    String character,
+    bool isRequired, {
+    TargetKind kind = TargetKind.letter,
+    double? maxLifetime,
+  }) {
     final width = max(size.x, 360.0);
     final height = max(size.y, 640.0);
     const radius = 32.0; // Comfortable mobile touch target
@@ -248,21 +314,28 @@ class NameShooterGame extends FlameGame with TapCallbacks {
       difficulty: difficulty,
       round: round,
       randomFactor: _random.nextDouble(),
-      isDecoy: !isRequired,
+      isDecoy: !isRequired && kind == TargetKind.letter,
       isRandomMode: isRandom15,
     );
 
-    final color = isRandom15
-        ? (isRequired ? ArcadeColors.accentCyan : ArcadeColors.accentPurple)
-        : (isRequired
-              ? ArcadeColors.accentCyan
-              : (_random.nextBool()
-                    ? ArcadeColors.accentPurple
-                    : ArcadeColors.accentAmber));
+    final color = switch (kind) {
+      TargetKind.goldStar || TargetKind.goldShield => ArcadeColors.accentAmber,
+      TargetKind.redBomb => ArcadeColors.neonRed,
+      TargetKind.letter =>
+        isRandom15
+            ? (isRequired ? ArcadeColors.accentCyan : ArcadeColors.accentPurple)
+            : (isRequired
+                  ? ArcadeColors.accentCyan
+                  : (_random.nextBool()
+                        ? ArcadeColors.accentPurple
+                        : ArcadeColors.accentAmber)),
+    };
 
     final target = LetterTarget(
       character: character,
       isTarget: isRequired,
+      kind: kind,
+      maxLifetime: maxLifetime,
       position: position,
       velocity: Vector2(cos(angle) * speed, sin(angle) * speed),
       color: color,
@@ -300,7 +373,14 @@ class NameShooterGame extends FlameGame with TapCallbacks {
       }
     }
 
-    final isCorrect = hitTarget != null && _isCurrentlyValidTarget(hitTarget);
+    final isPositiveSpecial =
+        hitTarget != null &&
+        (hitTarget.kind == TargetKind.goldStar ||
+            hitTarget.kind == TargetKind.goldShield);
+    final isBombHit = hitTarget != null && hitTarget.kind == TargetKind.redBomb;
+    final isCorrect =
+        isPositiveSpecial ||
+        (hitTarget != null && _isCurrentlyValidTarget(hitTarget));
 
     // Muzzle flash at gun barrel
     add(MuzzleFlashComponent(position: barrelPos, isMiss: !isCorrect));
@@ -358,12 +438,109 @@ class NameShooterGame extends FlameGame with TapCallbacks {
       return;
     }
 
-    // Name Order Mode logic
+    if (isBombHit) {
+      _handleBombHit(hitTarget);
+      return;
+    }
+
+    if (isPositiveSpecial) {
+      _handleBonusHit(hitTarget);
+      return;
+    }
+
+    // Name Order / Bomb Survival letter logic
     if (isCorrect) {
       _handleHitSuccess(hitTarget);
     } else {
       _handleHitMiss(hitTarget, tapPos);
     }
+  }
+
+  void _handleBonusHit(LetterTarget target) {
+    _removeTarget(target);
+    correctShots++;
+    combo++;
+    AudioService.playHit();
+    HapticService.heavyImpact();
+
+    if (target.kind == TargetKind.goldShield) {
+      final maxLives = DifficultyScaler.maxLivesCap(difficulty);
+      if (lives < maxLives) {
+        lives++;
+        onLivesChanged?.call(lives);
+        add(
+          HitParticlesComponent(
+            center: target.position,
+            baseColor: ArcadeColors.accentEmerald,
+          ),
+        );
+        add(
+          FloatingScoreComponent(
+            text: '+1 LIFE!',
+            position: target.position,
+            textColor: ArcadeColors.accentEmerald,
+          ),
+        );
+      } else {
+        score += GameConfig.pointsPerGoldStar;
+        add(
+          HitParticlesComponent(
+            center: target.position,
+            baseColor: ArcadeColors.accentAmber,
+          ),
+        );
+        add(
+          FloatingScoreComponent(
+            text: '+${GameConfig.pointsPerGoldStar} MAX LIFE!',
+            position: target.position,
+            textColor: ArcadeColors.accentAmber,
+          ),
+        );
+      }
+    } else {
+      score += GameConfig.pointsPerGoldStar;
+      add(
+        HitParticlesComponent(
+          center: target.position,
+          baseColor: ArcadeColors.accentAmber,
+        ),
+      );
+      add(
+        FloatingScoreComponent(
+          text: '+${GameConfig.pointsPerGoldStar} STAR!',
+          position: target.position,
+          textColor: ArcadeColors.accentAmber,
+        ),
+      );
+    }
+
+    onScoreChanged?.call(score, combo);
+  }
+
+  void _handleBombHit(LetterTarget bomb) {
+    _removeTarget(bomb);
+    wrongShots++;
+    combo = 0;
+    lives = max(0, lives - 1);
+    AudioService.playMiss();
+    HapticService.errorVibration();
+    onLivesChanged?.call(lives);
+    onScoreChanged?.call(score, combo);
+    add(
+      HitParticlesComponent(
+        center: bomb.position,
+        baseColor: ArcadeColors.neonRed,
+        particleCount: 28,
+      ),
+    );
+    add(
+      FloatingScoreComponent(
+        text: 'BOOM! -1 LIFE',
+        position: bomb.position,
+        textColor: ArcadeColors.neonRed,
+      ),
+    );
+    if (lives <= 0) _triggerGameOver();
   }
 
   void _handleHitSuccess(LetterTarget target) {
@@ -387,10 +564,30 @@ class NameShooterGame extends FlameGame with TapCallbacks {
     onScoreChanged?.call(score, combo);
 
     if (collectedLetters.length >= targetLetters.length) {
-      _triggerVictory();
+      if (isBombSurvival) {
+        _triggerSurvivalRoundClear();
+      } else {
+        _triggerVictory();
+      }
     } else if (!_activeTargets.any(_isCurrentlyValidTarget)) {
       _spawnRequiredTarget();
     }
+  }
+
+  void _triggerSurvivalRoundClear() {
+    if (gameState != GameLifecycleState.playing) return;
+    gameState = GameLifecycleState.roundTransition;
+    _roundTransitionRemaining = 1.25;
+    score += GameConfig.roundClearBonus;
+    onScoreChanged?.call(score, combo);
+    onRoundTransition?.call(round + 1, GameConfig.roundClearBonus);
+    add(
+      FloatingScoreComponent(
+        text: 'ROUND ${round + 1}! +${GameConfig.roundClearBonus}',
+        position: Vector2(max(size.x, 360.0) / 2, max(size.y, 640.0) * 0.42),
+        textColor: ArcadeColors.accentCyan,
+      ),
+    );
   }
 
   void _handleHitMiss(LetterTarget? target, Vector2 tapPosition) {

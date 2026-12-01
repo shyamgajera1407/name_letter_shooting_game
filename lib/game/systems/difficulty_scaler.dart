@@ -17,6 +17,14 @@ class DifficultyScaler {
     return (initial + (round - 1).clamp(0, 20) * 10).clamp(initial, maximum);
   }
 
+  static int maxLivesCap(String difficulty) => startingLives(difficulty) + 2;
+
+  static int maxBombsForRound(int round) {
+    if (round <= 1) return 1;
+    if (round <= 3) return 2;
+    return 3;
+  }
+
   /// Computes a fast, randomized target speed (px/s) scaled by difficulty,
   /// round, target role (decoy vs required), and game mode.
   static double randomizedTargetSpeed({

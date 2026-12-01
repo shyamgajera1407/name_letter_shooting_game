@@ -22,6 +22,8 @@ void main() {
 
       expect(find.text('NAME SHOOTER'), findsOneWidget);
       expect(find.text('PLAY NOW'), findsOneWidget);
+      expect(find.text('Survival'), findsOneWidget);
+      expect(find.text('Bombs & Bonus'), findsOneWidget);
       expect(find.textContaining('MISSION TARGETS:'), findsNothing);
     },
   );
