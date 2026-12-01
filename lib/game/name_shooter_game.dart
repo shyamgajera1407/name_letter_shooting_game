@@ -243,8 +243,14 @@ class NameShooterGame extends FlameGame with TapCallbacks {
 
     final angle = _random.nextDouble() * 2 * pi;
 
-    // Movement speed tuning: smooth and lively (80-120 px/s)
-    final double speed = 80.0 + _random.nextDouble() * 40.0;
+    // Fast arcade movement speed scaled by difficulty, round, and target type
+    final speed = DifficultyScaler.randomizedTargetSpeed(
+      difficulty: difficulty,
+      round: round,
+      randomFactor: _random.nextDouble(),
+      isDecoy: !isRequired,
+      isRandomMode: isRandom15,
+    );
 
     final color = isRandom15
         ? (isRequired ? ArcadeColors.accentCyan : ArcadeColors.accentPurple)

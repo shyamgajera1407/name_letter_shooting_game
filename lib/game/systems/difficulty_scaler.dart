@@ -16,4 +16,22 @@ class DifficultyScaler {
     };
     return (initial + (round - 1).clamp(0, 20) * 10).clamp(initial, maximum);
   }
+
+  /// Computes a fast, randomized target speed (px/s) scaled by difficulty,
+  /// round, target role (decoy vs required), and game mode.
+  static double randomizedTargetSpeed({
+    required String difficulty,
+    required int round,
+    required double randomFactor,
+    bool isDecoy = false,
+    bool isRandomMode = false,
+  }) {
+    final base = targetSpeed(difficulty: difficulty, round: round);
+    final modeMultiplier = isRandomMode ? 2.1 : 1.85;
+    final decoyBoost = isDecoy ? 1.15 : 1.0;
+    final minSpeed = (base * modeMultiplier * decoyBoost).clamp(120.0, 420.0);
+    final maxSpeed = (minSpeed * 1.35).clamp(minSpeed, 420.0);
+    final t = randomFactor.clamp(0.0, 1.0);
+    return minSpeed + t * (maxSpeed - minSpeed);
+  }
 }
